@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v2.1.0 (2026-12-02)
+
+### Features
+
+- **auth**: Support LDAP authentication via TAIGA_AUTH_TYPE
+  ([#20](https://github.com/talhaorak/pytaiga-mcp/pull/20),
+  [`2bd7f1c`](https://github.com/talhaorak/pytaiga-mcp/commit/2bd7f1c1cb9a962e08cd85f58fea35e91a35a521))
+
+
 ## v2.0.2 (2026-12-02)
 
 ### Bug Fixes
