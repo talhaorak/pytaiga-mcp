@@ -170,6 +170,7 @@ The bridge can be configured through environment variables or a `.env` file:
 | `TAIGA_API_URL` | Base URL for the Taiga API | http://localhost:9000 |
 | `TAIGA_USERNAME` | Taiga username for auto-authentication | (none) |
 | `TAIGA_PASSWORD` | Taiga password for auto-authentication | (none) |
+| `TAIGA_AUTH_TYPE` | Authentication type: `normal` (local accounts) or `ldap` | normal |
 | `TAIGA_TRANSPORT` | Transport mode (stdio or sse) | stdio |
 | `LOG_LEVEL` | Logging level | INFO |
 

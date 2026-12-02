@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 import src.server
+from src.config import settings
 from src.server import (
     create_user_story,
     get_project,
@@ -103,3 +104,21 @@ class TestTaigaIntegration:
                 src.server.update_user_story(
                     story_id, {"subject": f"[TEST - CAN DELETE] {subject}"}, session_id
                 )
+
+
+@pytest.mark.integration
+class TestLoginIntegration:
+    """Read-only login check against a real Taiga (honours TAIGA_AUTH_TYPE from .env)."""
+
+    def test_login_real(self):
+        """Log in with the configured auth type and make one authenticated read call."""
+        if not (TEST_USERNAME and TEST_PASSWORD) or TEST_USERNAME == "test":
+            pytest.skip("No real credentials configured (TAIGA_USERNAME/TAIGA_PASSWORD)")
+
+        result = login(TEST_HOST, TEST_USERNAME, TEST_PASSWORD)
+        session_id = result["session_id"]
+
+        wrapper = src.server.active_sessions[session_id]
+        assert wrapper.is_authenticated, f"Not authenticated (auth_type={settings.auth_type})"
+        # Token must actually be accepted by the API
+        assert isinstance(list_projects(session_id), list)

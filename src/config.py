@@ -1,7 +1,7 @@
 """Configuration management with secure credential handling."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from dotenv import load_dotenv
 from pydantic import Field, SecretStr
@@ -35,6 +35,11 @@ class TaigaSettings(BaseSettings):
         default=None,
         alias="TAIGA_PASSWORD",
         description="Taiga password for auto-authentication",
+    )
+    auth_type: Literal["normal", "ldap"] = Field(
+        default="normal",
+        alias="TAIGA_AUTH_TYPE",
+        description="Taiga authentication type: 'normal' (local accounts) or 'ldap'",
     )
 
     class Config:
