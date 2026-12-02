@@ -1406,6 +1406,50 @@ class TestConfig:
             assert s.has_credentials is False
 
 
+# ─── LDAP / auth type tests ──────────────────────────────────────────
+
+
+class TestAuthType:
+    """Tests for the TAIGA_AUTH_TYPE login selection."""
+
+    def test_normal_uses_pytaigaclient_login(self):
+        with patch("src.taiga_client.TaigaClient") as client_cls:
+            wrapper = TaigaClientWrapper(host="http://test:9000")
+            assert wrapper.login("u", "p", auth_type="normal") is True
+            client_cls.return_value.auth.login.assert_called_once_with(username="u", password="p")
+
+    def test_ldap_posts_auth_type_and_uses_token(self):
+        resp = MagicMock()
+        resp.json.return_value = {"auth_token": "tok"}
+        with (
+            patch("src.taiga_client.httpx.post", return_value=resp) as post,
+            patch("src.taiga_client.TaigaClient") as client_cls,
+        ):
+            wrapper = TaigaClientWrapper(host="http://test:9000/")
+            assert wrapper.login("u", "p", auth_type="ldap") is True
+            assert post.call_args.args[0] == "http://test:9000/api/v1/auth"
+            assert post.call_args.kwargs["json"]["type"] == "ldap"
+            client_cls.assert_called_once_with(host="http://test:9000/", auth_token="tok")
+
+    def test_ldap_http_error_raises_taiga_exception(self):
+        import httpx
+        from pytaigaclient.exceptions import TaigaException
+
+        err = httpx.HTTPStatusError("x", request=MagicMock(), response=MagicMock(status_code=401))
+        resp = MagicMock()
+        resp.raise_for_status.side_effect = err
+        with patch("src.taiga_client.httpx.post", return_value=resp):
+            wrapper = TaigaClientWrapper(host="http://test:9000")
+            with pytest.raises(TaigaException, match="HTTP 401"):
+                wrapper.login("u", "p", auth_type="ldap")
+            assert wrapper.api is None
+
+    def test_invalid_auth_type_raises(self):
+        wrapper = TaigaClientWrapper(host="http://test:9000")
+        with pytest.raises(ValueError, match="Unsupported auth type"):
+            wrapper.login("u", "p", auth_type="saml")
+
+
 # ─── TaigaClientWrapper tests ────────────────────────────────────────
 
 
