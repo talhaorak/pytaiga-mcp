@@ -2,6 +2,15 @@
 
 <!-- version list -->
 
+## v2.0.2 (2026-12-02)
+
+### Bug Fixes
+
+- Use PEP 508 direct URL for pytaigaclient so pip can install it
+  ([#18](https://github.com/talhaorak/pytaiga-mcp/pull/18),
+  [`3c58991`](https://github.com/talhaorak/pytaiga-mcp/commit/3c58991df0857afd2f8f33de27b7c9b34fb412b5))
+
+
 ## v2.0.1 (2026-03-17)
 
 ### Bug Fixes
