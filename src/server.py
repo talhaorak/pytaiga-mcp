@@ -11,6 +11,7 @@ from pytaigaclient.exceptions import TaigaException
 
 from src.config import settings
 from src.taiga_client import TaigaClientWrapper
+from src.token_manager import TokenError, TokenManager
 
 # --- Logging Setup ---
 logging.basicConfig(
@@ -423,31 +424,65 @@ DEFAULT_SESSION_ID = "default"
 
 
 # --- Lifespan for Auto-Authentication ---
+def _initialize_default_session() -> None:
+    """Create the default session from the environment configuration.
+
+    Supports both token authentication (TAIGA_AUTH_TYPE=token) and the
+    historical username/password flow (normal or LDAP).
+    """
+    if settings.is_token_mode:
+        logger.info("Token authentication configured. Initializing token session...")
+        token_manager = TokenManager(
+            api_url=settings.host,
+            access_token=settings.get_access_token_value(),
+            refresh_token=settings.get_refresh_token_value(),
+            token_file=settings.token_file,
+            auto_refresh=settings.auto_refresh,
+            refresh_margin=settings.token_refresh_margin,
+        )
+        token_manager.initialize()
+        wrapper = TaigaClientWrapper(host=settings.host)
+        wrapper.login_with_token(token_manager)
+        active_sessions[DEFAULT_SESSION_ID] = wrapper
+        logger.info(
+            f"Token authentication successful. Default session created: '{DEFAULT_SESSION_ID}'"
+        )
+        return
+
+    if settings.has_token_source:
+        logger.warning(
+            "Taiga token variables are set but TAIGA_AUTH_TYPE is not 'token'; ignoring them."
+        )
+
+    if settings.has_credentials:
+        logger.info("Environment credentials detected. Attempting auto-authentication...")
+        wrapper = TaigaClientWrapper(host=settings.host)
+        success = wrapper.login(
+            username=settings.get_username_value(), password=settings.get_password_value()
+        )
+        if success:
+            active_sessions[DEFAULT_SESSION_ID] = wrapper
+            logger.info(
+                f"Auto-authentication successful. Default session created: '{DEFAULT_SESSION_ID}'"
+            )
+        else:
+            logger.warning("Auto-authentication failed. Manual login required.")
+        return
+
+    logger.info("No environment credentials found. Manual login required via login() tool.")
+
+
 @asynccontextmanager
 async def server_lifespan(server: FastMCP) -> AsyncIterator[None]:
     """
     Manage server startup and shutdown lifecycle.
     Performs auto-authentication if credentials are in environment.
     """
-    if settings.has_credentials:
-        logger.info("Environment credentials detected. Attempting auto-authentication...")
-        try:
-            wrapper = TaigaClientWrapper(host=settings.host)
-            success = wrapper.login(
-                username=settings.get_username_value(), password=settings.get_password_value()
-            )
-            if success:
-                active_sessions[DEFAULT_SESSION_ID] = wrapper
-                logger.info(
-                    f"Auto-authentication successful. Default session created: '{DEFAULT_SESSION_ID}'"
-                )
-            else:
-                logger.warning("Auto-authentication failed. Manual login required.")
-        except Exception as e:
-            logger.error(f"Auto-authentication error: {e}")
-            logger.warning("Continuing without auto-authentication. Manual login required.")
-    else:
-        logger.info("No environment credentials found. Manual login required via login() tool.")
+    try:
+        _initialize_default_session()
+    except Exception as e:
+        logger.error(f"Auto-authentication error: {e}")
+        logger.warning("Continuing without auto-authentication. Manual login required.")
 
     try:
         yield
@@ -499,6 +534,13 @@ def _get_authenticated_client(session_id: str) -> TaigaClientWrapper:
         )
         # Raise PermissionError - FastMCP will map this to an appropriate error response
         raise PermissionError("Invalid or expired session ID. Please login again.")
+    if client.token_manager is not None:
+        # Token mode: renew the access token before it expires, for every tool.
+        try:
+            client.token_manager.ensure_valid_token()
+        except TokenError as e:
+            # Token error messages never contain token values.
+            raise PermissionError(str(e)) from None
     logger.debug(f"Retrieved valid client for session ID: {session_id[:8]}...")
     return client
 
@@ -628,7 +670,10 @@ def get_default_session() -> Dict[str, Any]:
             }
     return {
         "status": "unavailable",
-        "message": "No default session. Set TAIGA_USERNAME/TAIGA_PASSWORD environment variables or use login() tool.",
+        "message": (
+            "No default session. Configure TAIGA_USERNAME/TAIGA_PASSWORD or "
+            "TAIGA_TOKEN/TAIGA_REFRESH_TOKEN environment variables, or use login() tool."
+        ),
     }
 
 

@@ -7,6 +7,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends git \
 # Create non-root user
 RUN groupadd --system appgroup && useradd --system --gid appgroup appuser
 
+# Writable directory for persisted Taiga tokens (mount a volume here)
+RUN mkdir -p /data && chown appuser:appgroup /data
+
 WORKDIR /app
 
 # Copy dependency files first for layer caching

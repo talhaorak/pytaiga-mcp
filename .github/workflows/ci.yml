@@ -24,7 +24,7 @@ jobs:
         run: uv sync --all-extras --dev
 
       - name: Run unit tests
-        run: uv run pytest tests/test_server.py -v --tb=short
+        run: uv run pytest tests/ -m "not integration" -v --tb=short
 
   lint:
     runs-on: ubuntu-latest
