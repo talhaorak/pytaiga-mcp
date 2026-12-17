@@ -1,0 +1,36 @@
+# Example Docker Compose configuration for the Taiga MCP Bridge.
+#
+# The server speaks MCP over stdio, so it is meant to be launched by an MCP
+# client (for example: `docker compose run --rm -T taiga-mcp`), not to stay
+# running in the background.
+#
+# Copy this file to docker-compose.yml, create a .env file (see .env.example)
+# and adjust the values. Never put real secrets in this file.
+
+services:
+  taiga-mcp:
+    build: .
+    image: ghcr.io/tetra-2023/pytaiga-mcp:latest
+    container_name: taiga-mcp
+    # stdio transport: keep stdin open, no TTY
+    stdin_open: true
+    tty: false
+    env_file:
+      - .env
+    environment:
+      # Token authentication against a Taiga instance behind an SSO (e.g. GitLab)
+      TAIGA_AUTH_TYPE: token
+      TAIGA_TOKEN_FILE: /data/taiga-tokens.json
+      # Alternative: inject secrets from files instead of plain environment
+      # variables (see the README "Security recommendations" section).
+      # TAIGA_TOKEN_FILE must stay writable: the server rewrites it after each
+      # refresh. On a read-only mount, the rotated refresh token is lost at restart.
+    volumes:
+      # Persist rotated tokens so a restart does not require a new SSO login.
+      - taiga-tokens:/data
+    # The bridge talks to Taiga only; it does not need elevated privileges.
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  taiga-tokens:

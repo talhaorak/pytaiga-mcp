@@ -176,3 +176,11 @@ cython_debug/
 # vscode
 .vscode/.DS_Store
 .DS_Store
+
+# idea
+.idea/
+
+# Taiga MCP persisted tokens (never commit)
+taiga-tokens.json
+**/taiga-tokens.json
+.taiga-tokens-*.tmp

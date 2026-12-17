@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from dotenv import load_dotenv
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 # Get the project root directory (parent of src/)
@@ -13,6 +13,8 @@ ENV_FILE_PATH = PROJECT_ROOT / ".env"
 
 # Load .env file from project root
 load_dotenv(dotenv_path=ENV_FILE_PATH)
+
+AuthType = Literal["normal", "ldap", "token"]
 
 
 class TaigaSettings(BaseSettings):
@@ -36,10 +38,41 @@ class TaigaSettings(BaseSettings):
         alias="TAIGA_PASSWORD",
         description="Taiga password for auto-authentication",
     )
-    auth_type: Literal["normal", "ldap"] = Field(
+    auth_type: AuthType = Field(
         default="normal",
         alias="TAIGA_AUTH_TYPE",
-        description="Taiga authentication type: 'normal' (local accounts) or 'ldap'",
+        description=(
+            "Taiga authentication type: 'normal' (local accounts), 'ldap', "
+            "or 'token' (pre-issued access token)"
+        ),
+    )
+
+    # Token authentication settings
+    access_token: Optional[SecretStr] = Field(
+        default=None,
+        alias="TAIGA_TOKEN",
+        description="Taiga access token (e.g. obtained after a GitLab SSO login)",
+    )
+    refresh_token: Optional[SecretStr] = Field(
+        default=None,
+        alias="TAIGA_REFRESH_TOKEN",
+        description="Taiga refresh token used to renew the access token",
+    )
+    auto_refresh: bool = Field(
+        default=True,
+        alias="TAIGA_AUTO_REFRESH",
+        description="Automatically renew the access token before/at expiration",
+    )
+    token_file: Optional[Path] = Field(
+        default=None,
+        alias="TAIGA_TOKEN_FILE",
+        description="Path to the JSON file used to persist tokens across restarts",
+    )
+    token_refresh_margin: int = Field(
+        default=60,
+        ge=0,
+        alias="TAIGA_TOKEN_REFRESH_MARGIN",
+        description="Seconds before expiration at which the access token is renewed",
     )
 
     class Config:
@@ -48,10 +81,38 @@ class TaigaSettings(BaseSettings):
         extra = "ignore"
         populate_by_name = True
 
+    @field_validator("token_file", mode="before")
+    @classmethod
+    def _empty_token_file_as_none(cls, value):
+        """Treat an empty TAIGA_TOKEN_FILE as 'persistence disabled'."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _validate_auth_mode(self) -> "TaigaSettings":
+        """Validate that the selected authentication mode has what it needs."""
+        if self.auth_type == "token" and not self.has_token_source:
+            raise ValueError(
+                "Token authentication requires at least one of TAIGA_TOKEN, "
+                "TAIGA_REFRESH_TOKEN or TAIGA_TOKEN_FILE."
+            )
+        return self
+
     @property
     def has_credentials(self) -> bool:
-        """Check if credentials are available for auto-auth."""
+        """Check if username/password credentials are available for auto-auth."""
         return bool(self.username and self.password)
+
+    @property
+    def is_token_mode(self) -> bool:
+        """Check if token authentication is the selected mode."""
+        return self.auth_type == "token"
+
+    @property
+    def has_token_source(self) -> bool:
+        """Check if any token source is configured (env or persistence file)."""
+        return bool(self.access_token or self.refresh_token or self.token_file)
 
     def get_username_value(self) -> Optional[str]:
         """Safely get username value."""
@@ -60,6 +121,14 @@ class TaigaSettings(BaseSettings):
     def get_password_value(self) -> Optional[str]:
         """Safely get password value."""
         return self.password.get_secret_value() if self.password else None
+
+    def get_access_token_value(self) -> Optional[str]:
+        """Safely get the access token value."""
+        return self.access_token.get_secret_value() if self.access_token else None
+
+    def get_refresh_token_value(self) -> Optional[str]:
+        """Safely get the refresh token value."""
+        return self.refresh_token.get_secret_value() if self.refresh_token else None
 
 
 def mask_credential(value: str, visible_chars: int = 2) -> str:
